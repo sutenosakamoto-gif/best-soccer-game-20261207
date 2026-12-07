@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>Harbour v Summit — Five-a-Side</title>
+<style>
+  :root {
+    --ink: #f4f6f8;
+    --panel: rgba(16, 20, 30, 0.88);
+    --accent: #ffd23e;
+    --home: #0e7c86;
+    --away: #e8a020;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: #14171f;
+    color: var(--ink);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  #frame {
+    position: relative;
+    width: 1280px;
+    height: 720px;
+    margin: 0 auto;
+    overflow: hidden;
+    user-select: none;
+  }
+  canvas { display: block; }
+
+  /* ---- scoreboard and meters (the HUD) ---- */
+  #scoreboard {
+    position: absolute;
+    top: 10px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    align-items: stretch;
+    gap: 0;
+    background: var(--panel);
+    border: 1px solid rgba(255,255,255,0.22);
+    border-radius: 10px;
+    overflow: hidden;
+    font-variant-numeric: tabular-nums;
+    box-shadow: 0 4px 18px rgba(0,0,0,0.45);
+  }
+  #scoreboard .team {
+    padding: 7px 14px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    font-size: 17px;
+  }
+  #scoreboard .team.home { background: var(--home); }
+  #scoreboard .team.away { background: var(--away); color: #20222a; }
+  #scoreboard .score {
+    padding: 7px 12px;
+    font-size: 19px;
+    font-weight: 800;
+    min-width: 74px;
+    text-align: center;
+  }
+  #scoreboard .clockbox {
+    padding: 5px 14px;
+    text-align: center;
+    border-left: 1px solid rgba(255,255,255,0.22);
+  }
+  #scoreboard .clock { font-size: 19px; font-weight: 800; }
+  #scoreboard .half { font-size: 10px; letter-spacing: 0.14em; opacity: 0.75; }
+  #meters {
+    position: absolute;
+    left: 14px;
+    bottom: 12px;
+    width: 210px;
+    background: var(--panel);
+    border: 1px solid rgba(255,255,255,0.16);
+    border-radius: 8px;
+    padding: 8px 10px;
+    font-size: 11px;
+    letter-spacing: 0.08em;
+  }
+  .meter { height: 8px; background: rgba(255,255,255,0.14); border-radius: 4px; margin: 3px 0 7px; overflow: hidden; }
+  .meter > div { height: 100%; border-radius: 4px; }
+  #stamina-fill { background: #57c96b; width: 100%; }
+  #power-fill { background: var(--accent); width: 0%; }
+  #hint {
+    position: absolute;
+    right: 14px;
+    bottom: 12px;
+    background: var(--panel);
+    border: 1px solid rgba(255,255,255,0.16);
+    border-radius: 8px;
+    padding: 8px 12px;
+    font-size: 11.5px;
+    letter-spacing: 0.03em;
+    opacity: 0.92;
+  }
+
+  /* ---- overlays ---- */
+  .overlay {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    background: rgba(10, 13, 20, 0.55);
+    z-index: 5;
+  }
+  .hidden { display: none !important; }
+  .card {
+    background: var(--panel);
+    border: 1px solid rgba(255,255,255,0.2);
+    border-radius: 16px;
+    padding: 28px 44px;
+    max-width: 640px;
+    box-shadow: 0 18px 50px rgba(0,0,0,0.55);
+  }
+  h1 {
+    margin: 0 0 4px;
+    font-size: 44px;
+    letter-spacing: 0.02em;
+  }
+  h1 .vs { color: var(--accent); font-size: 26px; vertical-align: middle; margin: 0 8px; }
+  .subtitle { opacity: 0.85; margin: 0 0 18px; font-size: 15px; }
+  .difficulty-row { display: flex; gap: 10px; justify-content: center; margin-bottom: 18px; }
+  button {
+    font: inherit;
+    font-weight: 700;
+    color: var(--ink);
+    background: #2a3040;
+    border: 1px solid rgba(255,255,255,0.28);
+    border-radius: 9px;
+    padding: 10px 20px;
+    cursor: pointer;
+  }
+  button:hover { background: #39415a; }
+  button.selected { background: var(--accent); color: #20222a; border-color: var(--accent); }
+  button.primary { background: var(--accent); color: #20222a; font-size: 18px; padding: 12px 34px; }
+  .controls-list {
+    text-align: left;
+    font-size: 13.5px;
+    line-height: 1.75;
+    margin: 0 auto 20px;
+    max-width: 480px;
+    opacity: 0.95;
+  }
+  .controls-list b { color: var(--accent); font-weight: 700; }
+  #goal-banner {
+    background: none;
+    pointer-events: none;
+    justify-content: flex-start;
+    padding-top: 120px;
+  }
+  #goal-banner .goal-word {
+    font-size: 96px;
+    font-weight: 900;
+    letter-spacing: 0.04em;
+    color: var(--accent);
+    text-shadow: 0 6px 0 rgba(0,0,0,0.35), 0 0 44px rgba(255,210,62,0.5);
+    animation: goalpop 0.5s ease-out;
+  }
+  #goal-banner .goal-detail {
+    font-size: 22px;
+    font-weight: 700;
+    background: var(--panel);
+    padding: 6px 18px;
+    border-radius: 8px;
+    margin-top: 8px;
+  }
+  @keyframes goalpop {
+    0% { transform: scale(0.4); opacity: 0; }
+    70% { transform: scale(1.12); opacity: 1; }
+    100% { transform: scale(1); }
+  }
+  .big-score { font-size: 40px; font-weight: 900; margin: 6px 0 2px; font-variant-numeric: tabular-nums; }
+  .scorers { font-size: 14.5px; line-height: 1.8; opacity: 0.95; margin-bottom: 18px; }
+  .result-word { font-size: 24px; font-weight: 800; color: var(--accent); margin-bottom: 4px; }
+</style>
+</head>
+<body>
+<div id="frame">
+  <canvas id="game" width="1280" height="720"></canvas>
+
+  <div id="scoreboard" class="hidden">
+    <div class="team home">HAR</div>
+    <div class="score"><span id="score-home">0</span> – <span id="score-away">0</span></div>
+    <div class="team away">SUM</div>
+    <div class="clockbox">
+      <div class="clock" id="clock">00:00</div>
+      <div class="half" id="half-label">1ST HALF</div>
+    </div>
+  </div>
+
+  <div id="meters" class="hidden">
+    <div>STAMINA — <span id="stamina-name">Reyes</span></div>
+    <div class="meter"><div id="stamina-fill"></div></div>
+    <div>SHOT POWER</div>
+    <div class="meter"><div id="power-fill"></div></div>
+  </div>
+
+  <div id="hint" class="hidden">WASD move · Shift sprint · Click pass · Hold click shoot · Space pass · X tackle · P pause · M mute</div>
+
+  <div id="goal-banner" class="overlay hidden">
+    <div class="goal-word">GOAL!</div>
+    <div class="goal-detail" id="goal-detail">Reyes 42'</div>
+  </div>
+
+  <div id="title-screen" class="overlay">
+    <div class="card">
+      <h1>HARBOUR <span class="vs">v</span> SUMMIT</h1>
+      <p class="subtitle">Five-a-side football — Harbour Athletic v Summit Rovers. Two halves, full match, first to the final whistle.</p>
+      <div class="difficulty-row" id="difficulty-row">
+        <button data-difficulty="amateur">Amateur</button>
+        <button data-difficulty="pro" class="selected">Pro</button>
+        <button data-difficulty="legend">Legend</button>
+      </div>
+      <div class="controls-list">
+        <div><b>WASD / arrows</b> — move &nbsp;·&nbsp; <b>Shift</b> — sprint (drains stamina)</div>
+        <div><b>Mouse</b> — aim &nbsp;·&nbsp; <b>Click</b> — pass to cursor &nbsp;·&nbsp; <b>Hold &amp; release</b> — rising shot</div>
+        <div><b>Space</b> — pass to best mate &nbsp;·&nbsp; <b>X</b> — tackle &nbsp;·&nbsp; <b>P</b> — pause &nbsp;·&nbsp; <b>M</b> — mute</div>
+      </div>
+      <button id="start-button" class="primary">Kick off</button>
+    </div>
+  </div>
+
+  <div id="halftime-screen" class="overlay hidden">
+    <div class="card">
+      <div class="result-word">HALF TIME</div>
+      <div class="big-score"><span class="ht-home">0</span> – <span class="ht-away">0</span></div>
+      <div class="scorers" id="halftime-scorers"></div>
+      <button id="second-half-button" class="primary">Start second half</button>
+    </div>
+  </div>
+
+  <div id="fulltime-screen" class="overlay hidden">
+    <div class="card">
+      <div class="result-word">FULL TIME</div>
+      <div class="big-score"><span class="ft-home">0</span> – <span class="ft-away">0</span></div>
+      <div class="scorers" id="fulltime-scorers"></div>
+      <div class="subtitle" id="fulltime-result"></div>
+      <button id="again-button" class="primary">Play again</button>
+    </div>
+  </div>
+
+  <div id="pause-screen" class="overlay hidden">
+    <div class="card">
+      <div class="result-word">PAUSED</div>
+      <p class="subtitle">Press P or Esc to resume.</p>
+      <button id="resume-button" class="primary">Resume</button>
+    </div>
+  </div>
+</div>
+
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
